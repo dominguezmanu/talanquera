@@ -1,0 +1,14 @@
+dataset_final/*
+dataset_procesado/*
+ocr_multi/*
+ocr_pruebas/*
+predicciones_heatmap/*
+scripts/*
+src/*
+venv/*
+train.py
+train_heatmap.py
+revisar_dataset.py
+probar_ocr.py
+probar_heatmap.py
+probar_modelo.py
