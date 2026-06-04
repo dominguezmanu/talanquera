@@ -6,7 +6,7 @@ import re
 from collections import Counter
 from datetime import datetime
 
-from access_control import registrar_evento
+from access_control import registrar_lectura
 
 IMG_SIZE = 320
 GRID_SIZE = 20
@@ -229,18 +229,15 @@ while True:
         )
 
         if debe_registrar:
-            evento = registrar_evento(
+            evento = registrar_lectura(
                 placa=placa_estable,
-                tipo_evento="ENTRADA",
                 vehiculo_detectado=vehiculo_actual,
                 origen="detectar_video_heatmap",
                 detalle="Lectura estable con modelo heatmap + Tesseract",
             )
             ultimo_registro_placa = placa_estable
             ultimo_registro_tiempo = ahora
-            ultimo_estado = (
-                "AUTORIZADO" if evento["autorizado"] else "RECHAZADO"
-            )
+            ultimo_estado = f"{evento['tipo_evento']} {evento['accion']}"
 
     cv2.putText(
         frame,
@@ -258,7 +255,7 @@ while True:
         (20, 80),
         cv2.FONT_HERSHEY_SIMPLEX,
         1,
-        (0, 255, 0) if ultimo_estado == "AUTORIZADO" else (0, 0, 255),
+        (0, 255, 0) if "ABRIR" in ultimo_estado else (0, 0, 255),
         2
     )
 
