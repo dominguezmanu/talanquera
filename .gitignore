@@ -6,9 +6,12 @@ predicciones_heatmap/*
 scripts/*
 src/*
 venv/*
+__pycache__/
 train.py
 train_heatmap.py
 revisar_dataset.py
 probar_ocr.py
 probar_heatmap.py
 probar_modelo.py
+*.sqlite3
+reporte_accesos*.pdf
