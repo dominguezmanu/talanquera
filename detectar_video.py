@@ -4,6 +4,9 @@ import tensorflow as tf
 import pytesseract
 import re
 from collections import Counter
+from datetime import datetime
+
+from access_control import registrar_lectura
 
 IMG_SIZE = 320
 GRID_SIZE = 20
@@ -11,6 +14,10 @@ GRID_SIZE = 20
 modelo = tf.keras.models.load_model("modelo_heatmap.keras")
 
 lecturas = []
+ultimo_registro_placa = ""
+ultimo_registro_tiempo = datetime.min
+ultimo_estado = "SIN EVENTO"
+COOLDOWN_SEGUNDOS = 12
 
 
 def limpiar_texto(texto):
@@ -98,6 +105,32 @@ def leer_crop(crop):
         return ""
 
 
+def validar_vehiculo_por_contexto(frame, caja):
+    x1, y1, x2, y2 = caja
+    h, w = frame.shape[:2]
+    placa_w = max(1, x2 - x1)
+    placa_h = max(1, y2 - y1)
+
+    rx1 = max(0, x1 - int(placa_w * 2.0))
+    ry1 = max(0, y1 - int(placa_h * 2.5))
+    rx2 = min(w, x2 + int(placa_w * 2.0))
+    ry2 = min(h, y2 + int(placa_h * 3.0))
+
+    roi = frame[ry1:ry2, rx1:rx2]
+
+    if roi.size == 0:
+        return False
+
+    gris = cv2.cvtColor(roi, cv2.COLOR_BGR2GRAY)
+    gris = cv2.GaussianBlur(gris, (5, 5), 0)
+    bordes = cv2.Canny(gris, 60, 160)
+
+    densidad_bordes = cv2.countNonZero(bordes) / float(bordes.size)
+    proporcion_area = (roi.shape[0] * roi.shape[1]) / float(h * w)
+
+    return densidad_bordes > 0.015 and proporcion_area > 0.04
+
+
 camara = cv2.VideoCapture(0)
 
 if not camara.isOpened():
@@ -116,6 +149,8 @@ while True:
     contador_frames += 1
 
     texto_final = ""
+    vehiculo_actual = False
+    deteccion_actual = False
 
     if contador_frames % 5 == 0:
 
@@ -169,6 +204,8 @@ while True:
         if mejor_caja:
 
             x1, y1, x2, y2 = mejor_caja
+            vehiculo_actual = validar_vehiculo_por_contexto(frame, mejor_caja)
+            deteccion_actual = bool(mejor_texto)
 
             cv2.rectangle(
                 frame,
@@ -184,6 +221,24 @@ while True:
 
         placa_estable = Counter(lecturas).most_common(1)[0][0]
 
+    if placa_estable and deteccion_actual:
+        ahora = datetime.now()
+        debe_registrar = (
+            placa_estable != ultimo_registro_placa
+            or (ahora - ultimo_registro_tiempo).total_seconds() >= COOLDOWN_SEGUNDOS
+        )
+
+        if debe_registrar:
+            evento = registrar_lectura(
+                placa=placa_estable,
+                vehiculo_detectado=vehiculo_actual,
+                origen="detectar_video_heatmap",
+                detalle="Lectura estable con modelo heatmap + Tesseract",
+            )
+            ultimo_registro_placa = placa_estable
+            ultimo_registro_tiempo = ahora
+            ultimo_estado = f"{evento['tipo_evento']} {evento['accion']}"
+
     cv2.putText(
         frame,
         f"OCR: {placa_estable}",
@@ -191,6 +246,26 @@ while True:
         cv2.FONT_HERSHEY_SIMPLEX,
         1,
         (0, 255, 0),
+        2
+    )
+
+    cv2.putText(
+        frame,
+        f"Acceso: {ultimo_estado}",
+        (20, 80),
+        cv2.FONT_HERSHEY_SIMPLEX,
+        1,
+        (0, 255, 0) if "ABRIR" in ultimo_estado else (0, 0, 255),
+        2
+    )
+
+    cv2.putText(
+        frame,
+        f"Vehiculo: {'SI' if vehiculo_actual else 'NO'}",
+        (20, 120),
+        cv2.FONT_HERSHEY_SIMPLEX,
+        1,
+        (0, 255, 255),
         2
     )
 
